@@ -11,3 +11,11 @@ test('work suggestions require a nearby active road repair in the issue ward', (
   assert.equal(suggestedProjects(base, [project, { ...project, id: 6, wardId: 2 }, { ...project, id: 7, status: 'COMPLETED' }]).length, 1)
   assert.equal(suggestedProjects({ ...base, finalIssueType: 'DOMESTIC_TRASH' }, [project]).length, 0)
 })
+
+test('each supported issue suggests only its matching type of work', () => {
+  for (const [issueType, projectType] of Object.entries({ POTHOLE:'ROAD_REPAIR', DOMESTIC_TRASH:'WASTE_COLLECTION', ILLEGAL_PARKING:'PARKING_ENFORCEMENT', DAMAGED_SIGN:'TRAFFIC_SIGN_REPAIR' })) {
+    const item = { id: 10, wardId: 1, latitude: 28.63, longitude: 77.27, projectType, status: 'IN_PROGRESS' }
+    assert.equal(suggestedProjects({ ...base, finalIssueType: issueType }, [item]).length, 1)
+    assert.equal(suggestedProjects({ ...base, finalIssueType: issueType }, [{ ...item, projectType:'OTHER' }]).length, 0)
+  }
+})

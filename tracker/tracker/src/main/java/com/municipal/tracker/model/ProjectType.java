@@ -2,6 +2,9 @@ package com.municipal.tracker.model;
 
 public enum ProjectType {
     ROAD_REPAIR,
+    WASTE_COLLECTION,
+    PARKING_ENFORCEMENT,
+    TRAFFIC_SIGN_REPAIR,
     DRAINAGE,
     FOOTPATH,
     STREET_LIGHTS,

@@ -3,11 +3,11 @@ package com.municipal.tracker.service;
 import com.municipal.tracker.model.*;
 import com.municipal.tracker.repository.*;
 import lombok.RequiredArgsConstructor;
+import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 
 /** Deterministic proximity rules; these are not proof of a duplicate. */
 @Service
@@ -19,6 +19,7 @@ public class ComplaintGroupingService {
     private final ProjectRepository projects;
     private final WardRepository wards;
     private final ComplaintLinkAuditService linkAudit;
+    private final EntityManager entityManager;
 
     public void matchNew(Complaint incoming) {
         Ward ward = incoming.effectiveWard();
@@ -34,11 +35,12 @@ public class ComplaintGroupingService {
             .min(Comparator.comparingDouble((Complaint c) -> distance(incoming.getLatitude(), incoming.getLongitude(), c.getLatitude(), c.getLongitude())).thenComparing(Complaint::getId));
         if (candidate.isPresent()) {
             Complaint root = complaints.findLockedById(candidate.get().getId()).orElseThrow();
+            entityManager.refresh(root);
             if (root.getStatus() != ComplaintStatus.RESOLVED) {
                 if (root.getMunicipalProject() == null && !"MANUAL_UNLINKED".equals(root.getLinkSource())) {
                     findProject(root).ifPresent(project -> {
                         root.setMunicipalProject(project); root.setLinkSource("AUTO");
-                        linkAudit.record(root, "AUTO_LINKED", null, project, null, "Nearest eligible road-repair project within 1 km in the same ward");
+                        linkAudit.record(root, "AUTO_LINKED", null, project, null, linkReason(root));
                         for (Complaint member : complaints.findByDuplicateOfIdOrderByIdAsc(root.getId())) {
                             member.setMunicipalProject(project); member.setLinkSource("AUTO");
                         }
@@ -53,10 +55,11 @@ public class ComplaintGroupingService {
     }
 
     private java.util.Optional<MunicipalProject> findProject(Complaint complaint) {
-        if (complaint.getFinalIssueType() != ComplaintIssueType.POTHOLE || complaint.effectiveWard() == null
+        ProjectType matchingType = matchingProjectType(complaint.getFinalIssueType());
+        if (matchingType == null || complaint.effectiveWard() == null || complaint.effectiveWard().getId() == null
                 || !valid(complaint.getLatitude(), complaint.getLongitude())) return java.util.Optional.empty();
         return projects.findByWardId(complaint.effectiveWard().getId()).stream()
-            .filter(p -> p.getProjectType() == ProjectType.ROAD_REPAIR
+            .filter(p -> p.getProjectType() == matchingType
                 && List.of(ProjectStatus.SANCTIONED, ProjectStatus.IN_PROGRESS, ProjectStatus.DELAYED).contains(p.getStatus())
                 && valid(p.getLatitude(), p.getLongitude()))
             .filter(p -> distance(complaint.getLatitude(), complaint.getLongitude(), p.getLatitude(), p.getLongitude()) <= PROJECT_DISTANCE_METRES)
@@ -64,22 +67,43 @@ public class ComplaintGroupingService {
     }
 
     public void matchExistingForNewProject(MunicipalProject project) {
-        if (project.getWard() == null || project.getWard().getId() == null || project.getProjectType() != ProjectType.ROAD_REPAIR
+        if (project.getWard() == null || project.getWard().getId() == null || !isAutoLinkProjectType(project.getProjectType())
                 || !valid(project.getLatitude(), project.getLongitude())) return;
         wards.findLockedById(project.getWard().getId()).orElseThrow();
         for (Complaint c : complaints.findByReportingUserWardIdOrderByCreatedAtDesc(project.getWard().getId())) {
             if (c.getDuplicateOfId() != null || c.getMunicipalProject() != null || "MANUAL_UNLINKED".equals(c.getLinkSource()) || c.getStatus() == ComplaintStatus.RESOLVED
-                    || c.getFinalIssueType() != ComplaintIssueType.POTHOLE || !valid(c.getLatitude(), c.getLongitude())) continue;
+                    || matchingProjectType(c.getFinalIssueType()) != project.getProjectType() || !valid(c.getLatitude(), c.getLongitude())) continue;
             Complaint root = complaints.findLockedById(c.getId()).orElseThrow();
-            if (root.getMunicipalProject() != null || root.getStatus() == ComplaintStatus.RESOLVED) continue;
+            // Refresh after waiting for the lock so a concurrent manual unlink is respected.
+            entityManager.refresh(root);
+            if (root.getMunicipalProject() != null || "MANUAL_UNLINKED".equals(root.getLinkSource()) || root.getStatus() == ComplaintStatus.RESOLVED) continue;
             var matched = findProject(root);
             if (matched.isEmpty()) continue;
             root.setMunicipalProject(matched.get()); root.setLinkSource("AUTO");
-            linkAudit.record(root, "AUTO_LINKED", null, matched.get(), null, "Nearest eligible road-repair project within 1 km in the same ward");
+            linkAudit.record(root, "AUTO_LINKED", null, matched.get(), null, linkReason(root));
             for (Complaint member : complaints.findByDuplicateOfIdOrderByIdAsc(root.getId())) {
                 member.setMunicipalProject(matched.get()); member.setLinkSource("AUTO");
             }
         }
+    }
+    static ProjectType matchingProjectType(ComplaintIssueType issueType) {
+        if (issueType == null) return null;
+        return switch (issueType) {
+            case POTHOLE -> ProjectType.ROAD_REPAIR;
+            case DOMESTIC_TRASH -> ProjectType.WASTE_COLLECTION;
+            case ILLEGAL_PARKING -> ProjectType.PARKING_ENFORCEMENT;
+            case DAMAGED_SIGN -> ProjectType.TRAFFIC_SIGN_REPAIR;
+            default -> null;
+        };
+    }
+    private static boolean isAutoLinkProjectType(ProjectType type) {
+        return type == ProjectType.ROAD_REPAIR || type == ProjectType.WASTE_COLLECTION
+                || type == ProjectType.PARKING_ENFORCEMENT || type == ProjectType.TRAFFIC_SIGN_REPAIR;
+    }
+    public String linkReason(Complaint complaint) {
+        ProjectType type = matchingProjectType(complaint.getFinalIssueType());
+        return "Nearest eligible " + (type == null ? "matching work" : type.name())
+                + " project within 1 km in the same ward";
     }
     static boolean valid(Double lat, Double lng) { return lat != null && lng != null && Double.isFinite(lat) && Double.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180; }
     static double distance(double lat1, double lon1, double lat2, double lon2) {

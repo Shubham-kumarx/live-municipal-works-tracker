@@ -9,10 +9,12 @@ and issue type, is within 30 metres, and was created in the preceding 30 days. T
 rules are not proof that two reports describe the same problem. Managers can inspect
 and separate incorrectly grouped submissions. Past records are not automatically merged.
 
-Pothole reports with coordinates can be linked automatically to the nearest sanctioned,
-in-progress, or delayed road-repair project within 1 km in the same ward. Eligible new
-projects can also be linked to existing unlinked open issues. Other issue types are not
-automatically linked. A manager can link, unlink when permitted, or correct a link.
+Reports with coordinates can be linked automatically to the nearest sanctioned,
+in-progress, or delayed project of the matching type, within 1 km in the same ward.
+The mappings are pothole → road repair, domestic trash → waste collection, illegal
+parking → parking enforcement, and damaged sign → traffic sign repair. Projects
+classified as OTHER are never automatically matched. An eligible new project can also
+be linked to existing unlinked open issues of the corresponding type. A manager can link, unlink when permitted, or correct a link.
 Corrections require a reason; actions recorded after the audit feature was introduced
 appear in the manager-only work-link history. An explicitly unlinked issue is not
 re-linked automatically. Neither grouping nor linking deletes the original reports.

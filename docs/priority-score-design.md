@@ -14,7 +14,7 @@ This repository uses explainable weighted priority scoring to help users compare
 | Deadline risk | Project status and `expectedEndDate` | Unavailable when the expected end date is missing |
 | Progress gap | Expected progress from project dates compared with `progressPercentage` | Unavailable when expected progress cannot be calculated |
 
-The score uses complaint-to-project links persisted in the database. Eligible pothole complaints can be linked automatically using deterministic ward, project-type, status, and distance rules; managers can correct associations. Grouped submissions count as one issue for complaint volume, while the highest severity among linked reports contributes to severity.
+The score uses complaint-to-project links persisted in the database. Eligible complaints of the four supported issue types can be linked automatically using deterministic ward, project-type, status, and distance rules; managers can correct associations. Grouped submissions count as one issue for complaint volume, while the highest severity among linked reports contributes to severity.
 
 Budget, flag count, project type, and location are not used as impact proxies. The repository has no population, traffic, beneficiary, or service-coverage data from which impact could be calculated defensibly.
 

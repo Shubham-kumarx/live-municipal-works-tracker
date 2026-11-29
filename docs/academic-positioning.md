@@ -6,7 +6,7 @@
 
 ## Contribution Statement
 
-The project contribution is the integration of citizen issue reporting, image-based AI assistance, human confirmation, complaint-to-work association, explainable weighted priority scoring, rule-based delay risk detection, live project monitoring, and an administrative dashboard backed by real application data. These components form a unified decision-support workflow. Deterministic proximity rules automatically group matching reports and link eligible pothole complaints to nearby road work; managers can inspect and correct those associations. People remain responsible for classification, interpretation, and municipal action.
+The project contribution is the integration of citizen issue reporting, image-based AI assistance, human confirmation, complaint-to-work association, explainable weighted priority scoring, rule-based delay risk detection, live project monitoring, and an administrative dashboard backed by real application data. These components form a unified decision-support workflow. Deterministic proximity rules automatically group matching reports and link eligible complaints to nearby work of the matching type; managers can inspect and correct those associations. People remain responsible for classification, interpretation, and municipal action.
 
 ## AI-Assisted Classification
 

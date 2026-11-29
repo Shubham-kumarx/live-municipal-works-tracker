@@ -12,7 +12,7 @@ The project integrates citizen issue reporting, AI-assisted image classification
 confirmation, complaint-to-work association, explainable weighted prioritization,
 rule-based delay risk detection, live municipal work monitoring, and an administrative
 decision-support dashboard in one system. Rule-based matching can group nearby reports
-and link eligible potholes to road projects; managers can inspect and correct matches.
+and link the four supported issue types to matching work projects; managers can inspect and correct matches.
 
 ## AI-assisted complaints
 
@@ -23,7 +23,7 @@ the AI service is offline.
 
 AI output is advisory and does not approve complaints, allocate resources, or make
 administrative decisions. Separately, deterministic rules can group reports and link
-eligible pothole complaints to nearby road work; administrators can correct those links.
+eligible complaints to nearby work of the matching type; administrators can correct those links.
 
 See `ai-service/README.md` for local AI service setup and `docs/ai-model-decision.md` for
 the model, supported taxonomy, score interpretation, sources, and limitations.

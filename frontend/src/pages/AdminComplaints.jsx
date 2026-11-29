@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import api from '../api/axios'
 import ComplaintHistory from '../components/ComplaintHistory'
 import ComplaintPhoto from '../components/ComplaintPhoto'
+import CreateIssueWork from '../components/CreateIssueWork'
 import LinkHistory from '../components/LinkHistory'
 import { distanceMetres } from '../utils/relatedReports'
 import { apiErrorMessage } from '../api/errors'
@@ -126,6 +127,7 @@ export default function AdminComplaints() {
         <button className="btn btn-sm" onClick={loadData} disabled={loading}>Refresh</button>
       </div>
 
+      <CreateIssueWork onCreated={async project => { await loadData(); setSuccess(`Work #${project.id} created. Eligible complaints were checked for automatic linking.`) }} />
       {success && <div className="complaint-message complaint-success" role="status">{success}</div>}
       {error ? (
         <div className="complaint-message complaint-error" role="alert">
@@ -169,7 +171,7 @@ export default function AdminComplaints() {
                       <LinkHistory id={complaint.id} version={historyVersion} />
                     </td>
                     <td style={{ minWidth: 230 }}>
-                      <div className="t-caption">Nearby matching reports are grouped automatically. A suitable road-repair project is linked automatically when found.</div>
+                      <div className="t-caption">Nearby matching reports are grouped automatically. A suitable work project of the matching type is linked automatically when found.</div>
                       {!complaint.municipalProjectId && (
                         <div style={{ display: 'flex', gap: 6 }}>
                           <select className="input input-sm" value={selections[complaint.id] || ''}

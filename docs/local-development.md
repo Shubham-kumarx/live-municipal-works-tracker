@@ -210,13 +210,13 @@ ward is labeled sample data and is not an authoritative ward boundary.
 
 The SQL scripts `scripts/complaint-lifecycle-migration.sql`,
 `scripts/complaint-ward-migration.sql`, `scripts/complaint-grouping-migration.sql`,
-and `scripts/complaint-link-audit-migration.sql`
+`scripts/complaint-link-audit-migration.sql`, and `scripts/project-types-migration.sql`
 have been applied only to
 `municipal_hod_demo_20261128`. Before starting this version against another database,
 back it up, inspect its existing schema and status constraints, and apply the scripts
 in a transaction only if appropriate. The original `municipal_db` was not migrated.
 
-A checkpoint has been saved under `.codex-build/demo-checkpoints/20261129-142505-6552`.
+A checkpoint has been saved under `.codex-build/demo-checkpoints/20261130-003208-8241`.
 It contains private demo data and uploads. To make another consistent checkpoint,
 stop the demo backend and close other connections, then run:
 
@@ -228,7 +228,7 @@ cd D:\live-municipal-works-tracker
 To restore a checkpoint without overwriting the current demo, run:
 
 ```powershell
-.\scripts\demo-checkpoint.ps1 -Mode Restore -Checkpoint 'D:\live-municipal-works-tracker\.codex-build\demo-checkpoints\20261129-142505-6552'
+.\scripts\demo-checkpoint.ps1 -Mode Restore -Checkpoint 'D:\live-municipal-works-tracker\.codex-build\demo-checkpoints\20261130-003208-8241'
 ```
 
 The restore prints a new database name and a new upload folder. Use those values for
@@ -250,11 +250,14 @@ history and evidence remain available, and the separated issue is excluded from 
 automatic grouping. Location, type and time are only heuristics, so distinct nearby
 issues may be grouped incorrectly.
 
-For potholes only, the nearest sanctioned, in-progress, or delayed road-repair project
-within the same ward and 1 km is automatically linked. A new project can also link
-previously unlinked matching open issues. Other issue types are not auto-linked because
-there is no reliable project-type mapping. An officer can manually unlink a project;
-the system does not automatically undo that correction. Priority complaint volume and
+For each supported issue type, the nearest sanctioned, in-progress, or delayed
+project of the corresponding type within the same ward and 1 km is automatically
+linked: pothole → road repair, domestic trash → waste collection, illegal parking →
+parking enforcement, and damaged sign → traffic sign repair. OTHER is never matched
+automatically. A new matching project can also link previously unlinked open issues.
+Managers can create these four types of work from Complaint management. An officer can
+manually unlink a project; the system does not automatically undo that correction.
+Priority complaint volume and
 ward comparison count grouped issues once; the report count separately reflects all
 submissions.
 
@@ -295,3 +298,14 @@ ward polygon can be checked locally, but its source is not verified by this app;
 pin-on-boundary and missing/invalid-data cases require manual checking. Both demo wards
 currently lack boundary polygons. Accurate official routing requires authoritative
 boundary data with known provenance.
+
+
+## Additional project types (November 2026)
+
+Back up and inspect any target database before applying `scripts/project-types-migration.sql`
+in a single transaction. It expands the project-type check without changing existing rows.
+The migration was applied only to the local demo database; existing OTHER projects are not
+reclassified. The four new mappings require a matching, non-closed project with coordinates;
+when none exists, the complaint remains unlinked. Location and type rules are advisory and
+can select an unrelated nearby project, so managers should verify links and use correction
+history to change them when needed.

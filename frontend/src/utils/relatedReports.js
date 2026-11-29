@@ -19,8 +19,10 @@ export function relatedReports(target, complaints) {
 }
 
 export function suggestedProjects(target, projects) {
-  if (!target.wardId || target.finalIssueType !== 'POTHOLE') return []
-  return projects.filter(project => project.wardId === target.wardId && project.projectType === 'ROAD_REPAIR'
+  const types = { POTHOLE: 'ROAD_REPAIR', DOMESTIC_TRASH: 'WASTE_COLLECTION', ILLEGAL_PARKING: 'PARKING_ENFORCEMENT', DAMAGED_SIGN: 'TRAFFIC_SIGN_REPAIR' }
+  const matchingType = types[target.finalIssueType]
+  if (!target.wardId || !matchingType) return []
+  return projects.filter(project => project.wardId === target.wardId && project.projectType === matchingType
     && ['SANCTIONED', 'IN_PROGRESS', 'DELAYED'].includes(project.status))
     .map(item => ({ item, distance: distanceMetres(target, item) }))
     .filter(x => x.distance !== null && x.distance <= 1000)

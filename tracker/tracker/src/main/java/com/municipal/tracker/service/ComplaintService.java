@@ -73,7 +73,7 @@ public class ComplaintService {
             groupingService.matchNew(complaint);
             complaintRepository.saveAndFlush(complaint);
             if (complaint.getDuplicateOfId() == null && "AUTO".equals(complaint.getLinkSource()))
-                linkAudit.record(complaint, "AUTO_LINKED", null, complaint.getMunicipalProject(), null, "Nearest eligible road-repair project within 1 km in the same ward");
+                linkAudit.record(complaint, "AUTO_LINKED", null, complaint.getMunicipalProject(), null, groupingService.linkReason(complaint));
             return toResponse(complaint);
         } catch (RuntimeException exception) {
             complaintImageService.delete(stored);
