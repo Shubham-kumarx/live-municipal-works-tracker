@@ -25,6 +25,14 @@ public class Complaint {
     @JoinColumn(name = "reporting_user_id", nullable = false)
     private User reportingUser;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ward_id")
+    private Ward ward;
+
+    public Ward effectiveWard() {
+        return ward != null ? ward : reportingUser == null ? null : reportingUser.getWard();
+    }
+
     @Column(nullable = false)
     private String imageUrl;
 
@@ -61,6 +69,15 @@ public class Complaint {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ComplaintStatus status;
+
+    @Column(name = "duplicate_of_id")
+    private Long duplicateOfId;
+
+    @Column(name = "link_source")
+    private String linkSource;
+
+    @Column(name = "automatic_match_blocked", nullable = false)
+    private boolean automaticMatchBlocked;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "municipal_project_id")

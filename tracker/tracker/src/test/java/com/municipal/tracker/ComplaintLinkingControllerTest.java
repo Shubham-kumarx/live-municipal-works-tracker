@@ -38,7 +38,7 @@ class ComplaintLinkingControllerTest {
     void returnsLinkableProjectOptionsAndLinkedProjectDto() {
         User admin = new User(); admin.setRole(Role.MUNICIPAL_ADMIN);
         ProjectLinkOptionResponse option = new ProjectLinkOptionResponse(
-                2L, "Road repair", ProjectStatus.IN_PROGRESS, 4L, "Test Road");
+                2L, "Road repair", ProjectStatus.IN_PROGRESS, 4L, "Test Road", null, null, null);
         ComplaintLinkedProjectResponse linkedProject = new ComplaintLinkedProjectResponse(
                 2L, "Road repair", ProjectStatus.IN_PROGRESS, "Test Road", 50);
         when(complaints.listLinkableProjects(admin)).thenReturn(List.of(option));

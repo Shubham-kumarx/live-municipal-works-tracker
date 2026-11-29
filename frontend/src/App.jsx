@@ -51,6 +51,10 @@ class AppErrorBoundary extends Component {
   }
 }
 
+function ComplaintPage() {
+  return getSession()?.user.role === 'CITIZEN' ? <Complaints /> : <AdminComplaints />
+}
+
 function PageLoading() {
   return (
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
@@ -91,7 +95,7 @@ export default function App() {
               <Route path="field-teams" element={<ProtectedRoute roles={['MUNICIPAL_ADMIN', 'WARD_OFFICER']}><FieldTeams /></ProtectedRoute>} />
               <Route path="complaints" element={
                 <ProtectedRoute roles={['CITIZEN', 'MUNICIPAL_ADMIN', 'WARD_OFFICER']}>
-                  {role === 'CITIZEN' ? <Complaints /> : <AdminComplaints />}
+                  <ComplaintPage />
                 </ProtectedRoute>
               } />
             </Route>

@@ -1,11 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import api from '../api/axios'
+import ComplaintHistory from '../components/ComplaintHistory'
+import KnownPlacesSearch from '../components/KnownPlacesSearch'
+import { wardBoundaryPosition } from '../utils/wardBoundary'
 import { apiErrorMessage } from '../api/errors'
 import { COMPLAINT_ISSUE_TYPES, complaintIssueTypeLabel } from '../constants/complaintIssueTypes'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 const label = value => value?.replaceAll('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase())
+
+function LocationPicker({ latitude, longitude, onPick }) {
+  const element = useRef(null)
+  const mapRef = useRef(null)
+  const markerRef = useRef(null)
+  const [tileError, setTileError] = useState(false)
+  const pickRef = useRef(onPick)
+  pickRef.current = onPick
+  useEffect(() => {
+    const map = L.map(element.current).setView([28.6139, 77.2090], 11)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors', maxZoom: 19,
+    }).on('tileerror', () => setTileError(true)).addTo(map)
+    map.on('click', event => pickRef.current(event.latlng.lat, event.latlng.lng))
+    mapRef.current = map
+    return () => { map.remove(); mapRef.current = null; markerRef.current = null }
+  }, [])
+  useEffect(() => {
+    if (!mapRef.current || latitude === '' || longitude === '') return
+    const lat = Number(latitude), lng = Number(longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return
+    if (!markerRef.current) markerRef.current = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 2, fillColor: '#b45309', fillOpacity: 1 }).addTo(mapRef.current)
+    else markerRef.current.setLatLng([lat, lng])
+    mapRef.current.setView([lat, lng], 15)
+  }, [latitude, longitude])
+  return <><div ref={element} aria-label="Choose issue location on map" style={{ height: 280, width: '100%', marginTop: 8 }} />{tileError && <p role="status">Map background unavailable. You can enter coordinates below.</p>}</>
+}
 
 export default function Complaints() {
   const [complaints, setComplaints] = useState([])
@@ -21,9 +54,18 @@ export default function Complaints() {
   const [finalSeverity, setFinalSeverity] = useState('MEDIUM')
   const [description, setDescription] = useState('')
   const [locationAddress, setLocationAddress] = useState('')
+  const [wards, setWards] = useState([])
+  const [wardId, setWardId] = useState('')
+  const [wardError, setWardError] = useState('')
+  const [latitude, setLatitude] = useState('')
+  const [longitude, setLongitude] = useState('')
+  const [locationMessage, setLocationMessage] = useState('')
+  const [locating, setLocating] = useState(false)
+  const locationRequest = useRef(0)
   const [submitting, setSubmitting] = useState(false)
   const [submittedId, setSubmittedId] = useState(null)
   const fileInput = useRef(null)
+  const successRef = useRef(null)
 
   const loadComplaints = useCallback(async () => {
     setComplaintsLoading(true)
@@ -39,6 +81,9 @@ export default function Complaints() {
   }, [])
 
   useEffect(() => { loadComplaints() }, [loadComplaints])
+  useEffect(() => { let active = true; api.get('/api/wards').then(({ data }) => { if (active) setWards(Array.isArray(data) ? data : []) }).catch(() => { if (active) setWardError('Wards could not be loaded. Refresh the page to try again.') }); return () => { active = false } }, [])
+  useEffect(() => { if (submittedId) successRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [submittedId])
+  useEffect(() => () => { locationRequest.current++ }, [])
 
   useEffect(() => {
     if (!image) {
@@ -50,6 +95,30 @@ export default function Complaints() {
     return () => URL.revokeObjectURL(url)
   }, [image])
 
+  function detectLocation() {
+    const request = ++locationRequest.current
+    if (!navigator.geolocation) {
+      setLocationMessage('Location is unavailable in this browser. Enter coordinates manually to show this complaint on the map.')
+      return
+    }
+    setLocating(true)
+    setLocationMessage('Detecting your current location…')
+    navigator.geolocation.getCurrentPosition(position => {
+      if (request !== locationRequest.current) return
+      setLatitude(String(position.coords.latitude))
+      setLongitude(String(position.coords.longitude))
+      setLocating(false)
+      const accuracy = Number.isFinite(position.coords.accuracy) ? ` (estimated accuracy: ${Math.round(position.coords.accuracy)} m)` : ''
+      setLocationMessage(`Device location detected${accuracy}. It can be inaccurate; click the map to correct the pin.`)
+    }, error => {
+      if (request !== locationRequest.current) return
+      setLocating(false)
+      setLocationMessage(error.code === 1
+        ? 'Location permission was denied. Allow it and retry, or enter coordinates manually to show the complaint on the map.'
+        : 'Location could not be detected. Retry or enter coordinates manually to show the complaint on the map.')
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+  }
+
   function selectImage(event) {
     const file = event.target.files?.[0]
     setError('')
@@ -58,6 +127,8 @@ export default function Complaints() {
     setPredictionState('MANUAL')
     setFinalIssueType('')
     if (!file) {
+      locationRequest.current++
+      setLocating(false)
       setImage(null)
       return
     }
@@ -80,6 +151,9 @@ export default function Complaints() {
       return
     }
     setImage(file)
+    setLatitude('')
+    setLongitude('')
+    detectLocation()
   }
 
   async function analyzeImage() {
@@ -129,12 +203,18 @@ export default function Complaints() {
   async function submitComplaint() {
     setError('')
     setSubmittedId(null)
-    if (!image || !description.trim() || !locationAddress.trim()) {
-      setError('Add an image, description, and location before submitting.')
+    if (!image || !description.trim() || !locationAddress.trim() || !wardId) {
+      setError('Add an image, description, location, and issue ward before submitting.')
       return
     }
     if (description.trim().length > 2000 || locationAddress.trim().length > 255) {
       setError('Description or location exceeds the allowed length.')
+      return
+    }
+    const hasCoordinates = latitude.trim() !== '' || longitude.trim() !== ''
+    const lat = Number(latitude), lng = Number(longitude)
+    if (hasCoordinates && (latitude.trim() === '' || longitude.trim() === '' || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180)) {
+      setError('Enter valid latitude and longitude together, or leave both blank.')
       return
     }
     const aiFields = analysis ? {
@@ -151,8 +231,8 @@ export default function Complaints() {
     const complaint = {
       description: description.trim(),
       locationAddress: locationAddress.trim(),
-      latitude: null,
-      longitude: null,
+      latitude: hasCoordinates ? lat : null,
+      longitude: hasCoordinates ? lng : null,
       ...aiFields,
       finalIssueType,
       finalSeverity,
@@ -161,10 +241,11 @@ export default function Complaints() {
     const body = new FormData()
     body.append('complaint', new Blob([JSON.stringify(complaint)], { type: 'application/json' }))
     body.append('image', image)
+    body.append('wardId', wardId)
     setSubmitting(true)
     try {
       const { data } = await api.post('/api/complaints', body)
-      setSubmittedId(data.id)
+      setSubmittedId({ id: data.id, groupId: data.groupId || data.id, reportCount: data.reportCount || 1, citizenCount: data.citizenCount ?? 1, mapped: data.latitude != null && data.longitude != null })
       await loadComplaints()
       setImage(null)
       setAnalysis(null)
@@ -173,6 +254,12 @@ export default function Complaints() {
       setFinalSeverity('MEDIUM')
       setDescription('')
       setLocationAddress('')
+      setWardId('')
+      setLatitude('')
+      setLongitude('')
+      setLocationMessage('')
+      locationRequest.current++
+      setLocating(false)
       if (fileInput.current) fileInput.current.value = ''
     } catch (requestError) {
       setError(apiErrorMessage(requestError, 'Complaint could not be submitted. Try again.'))
@@ -188,8 +275,10 @@ export default function Complaints() {
     if (fileInput.current) fileInput.current.value = ''
   }
 
-  const canSubmit = image && finalIssueType && description.trim() && locationAddress.trim()
-    && !submitting && !analyzing
+  const selectedWard = wards.find(ward => String(ward.id) === wardId)
+  const boundaryPosition = wardBoundaryPosition(selectedWard?.boundaryGeoJson, latitude, longitude)
+  const canSubmit = image && finalIssueType && description.trim() && locationAddress.trim() && wardId
+    && !submitting && !analyzing && !locating
 
   return (
     <div className="complaint-page">
@@ -224,10 +313,11 @@ export default function Complaints() {
                   <td>
                     <div style={{ fontWeight: 500 }}>{complaintIssueTypeLabel(complaint.finalIssueType)}</div>
                     <div className="t-caption">{complaint.description}</div>
+                    <div className="t-caption">Issue #{complaint.groupId || complaint.id} · {complaint.reportCount || 1} report(s) from {complaint.citizenCount ?? 1} citizen account(s)</div>
                   </td>
                   <td>{label(complaint.finalSeverity)}</td>
-                  <td>{label(complaint.status)}</td>
-                  <td>{complaint.locationAddress}</td>
+                  <td>{label(complaint.status)}<details><summary>View updates</summary><ComplaintHistory complaintId={complaint.id} /></details></td>
+                  <td>{complaint.locationAddress}{Number.isFinite(complaint.latitude) && Number.isFinite(complaint.longitude) && <> · <Link to={`/map?complaintId=${complaint.id}`}>View on map</Link></>}</td>
                   <td>{complaint.createdAt
                     ? new Date(complaint.createdAt).toLocaleString('en-IN') : '—'}</td>
                 </tr>
@@ -263,7 +353,7 @@ export default function Complaints() {
             <div className="complaint-file-row">
               <span className="t-caption">{image.name} · {(image.size / 1024 / 1024).toFixed(2)} MB</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
-                setImage(null); setAnalysis(null); setPredictionState('MANUAL')
+                locationRequest.current++; setLocating(false); setImage(null); setAnalysis(null); setPredictionState('MANUAL')
                 if (fileInput.current) fileInput.current.value = ''
               }}>Remove</button>
             </div>
@@ -331,6 +421,42 @@ export default function Complaints() {
               onChange={event => setLocationAddress(event.target.value)}
               placeholder="Street, landmark, or nearby address" />
           </label>
+          <label className="complaint-form-wide">
+            <span className="t-label">Ward where the issue is located</span>
+            <select className="input" value={wardId} onChange={event => setWardId(event.target.value)} required>
+              <option value="">Select the issue ward</option>
+              {wards.map(ward => <option key={ward.id} value={ward.id}>{ward.wardName} ({ward.wardNumber}, {ward.city})</option>)}
+            </select>
+            <span className="t-caption">Choose the correct ward; the map pin does not determine ward boundaries automatically. {wardError}</span>
+          </label>
+          <KnownPlacesSearch ward={selectedWard} onSelect={place => {
+            locationRequest.current++; setLocating(false); setLatitude(String(place.latitude)); setLongitude(String(place.longitude))
+            setLocationMessage('Known place selected. Adjust the pin to the exact issue location.')
+          }} />
+          <div className="complaint-form-wide">
+            <button type="button" className="btn btn-sm" onClick={detectLocation} disabled={locating}>
+              {locating ? 'Detecting location…' : 'Use current location'}
+            </button>
+            <div className="t-caption" role="status">{locationMessage || 'Location is requested when you select a photo. Add coordinates to show the complaint on the map.'}</div>
+          </div>
+          <div className="complaint-form-wide">
+            <div className="t-caption">Click the map at the issue location to set or correct the pin. Zoom and drag to find the street.</div>
+            {selectedWard && <div className="t-caption" role="status">{boundaryPosition === 'unknown' ? 'No usable boundary is available for this selected ward. Verify the ward manually.' : boundaryPosition === 'edge' ? 'The pin is on the supplied ward boundary. Verify the ward manually.' : boundaryPosition === 'inside' ? 'The pin is inside the supplied ward boundary. Boundary source has not been verified.' : 'The pin is outside the supplied ward boundary. Check the pin and ward; boundary source has not been verified.'}</div>}
+            <LocationPicker latitude={latitude} longitude={longitude} onPick={(lat, lng) => {
+              locationRequest.current++; setLocating(false); setLatitude(String(lat)); setLongitude(String(lng))
+              setLocationMessage('Location selected on the map. Check that the pin is at the issue.')
+            }} />
+          </div>
+          <label>
+            <span className="t-label">Latitude</span>
+            <input className="input" type="number" step="any" min="-90" max="90" value={latitude}
+              onChange={event => { locationRequest.current++; setLocating(false); setLocationMessage('Coordinates entered manually. Check they match the issue location.'); setLatitude(event.target.value) }} placeholder="e.g. 28.7041" />
+          </label>
+          <label>
+            <span className="t-label">Longitude</span>
+            <input className="input" type="number" step="any" min="-180" max="180" value={longitude}
+              onChange={event => { locationRequest.current++; setLocating(false); setLocationMessage('Coordinates entered manually. Check they match the issue location.'); setLongitude(event.target.value) }} placeholder="e.g. 77.1025" />
+          </label>
           <label>
             <span className="t-label">Issue type</span>
             <select className="input" value={finalIssueType} onChange={event => {
@@ -352,6 +478,9 @@ export default function Complaints() {
               {SEVERITIES.map(severity => <option key={severity} value={severity}>{label(severity)}</option>)}
             </select>
           </label>
+          {submittedId && <div ref={successRef} className="complaint-form-wide complaint-message complaint-success" role="status">
+            Complaint #{submittedId.id} submitted successfully. Issue #{submittedId.groupId} has {submittedId.reportCount} report(s) from {submittedId.citizenCount} citizen account(s). {submittedId.mapped ? <Link to={`/map?complaintId=${submittedId.id}`}>View on map</Link> : 'No coordinates were supplied, so it cannot appear on the map.'}
+          </div>}
           <div className="complaint-form-wide complaint-submit-row">
             <span className="t-caption">Your confirmed values are saved separately from the AI suggestion.</span>
             <button type="button" className="btn btn-primary" disabled={!canSubmit} onClick={submitComplaint}>
@@ -360,7 +489,6 @@ export default function Complaints() {
           </div>
         </div>
       </div>
-      {submittedId && <div className="complaint-message complaint-success" role="status">Complaint #{submittedId} was submitted.</div>}
     </div>
   )
 }

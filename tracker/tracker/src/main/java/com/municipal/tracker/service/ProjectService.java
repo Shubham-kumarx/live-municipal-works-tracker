@@ -34,6 +34,7 @@ public class ProjectService {
     private final ProjectAccessService projectAccessService;
     private final ProjectFlagRepository projectFlagRepository;
     private final EntityManager entityManager;
+    private final ComplaintGroupingService groupingService;
 
     // ── CREATE ──────────────────────────────────
     @Transactional
@@ -66,6 +67,7 @@ public class ProjectService {
         project.setStatus(ProjectStatus.SANCTIONED);
 
         MunicipalProject saved = projectRepository.save(project);
+        groupingService.matchExistingForNewProject(saved);
 
         // Broadcast to all citizens watching this ward's map
         broadcastToWard(wardId, "PROJECT_CREATED", saved);
@@ -103,7 +105,7 @@ public class ProjectService {
     }
 
     private MunicipalProject initializeResponseCollections(MunicipalProject project) {
-        project.getPhotoUrls().size();
+        if (project.getPhotoUrls() != null) project.getPhotoUrls().size();
         return project;
     }
 
@@ -157,7 +159,7 @@ public class ProjectService {
                 updated
         );
 
-        return updated;
+        return initializeResponseCollections(updated);
     }
 
     private boolean isAllowedTransition(ProjectStatus current, ProjectStatus next) {
@@ -201,7 +203,7 @@ public class ProjectService {
 
         broadcastToWard(project.getWard().getId(), "WORKER_ASSIGNED", updated);
 
-        return updated;
+        return initializeResponseCollections(updated);
     }
 
     // ── FLAG PROJECT ─────────────────────────────
@@ -218,7 +220,7 @@ public class ProjectService {
 
         entityManager.lock(project, LockModeType.PESSIMISTIC_WRITE);
         if (projectFlagRepository.existsByProjectIdAndCitizenId(projectId, actor.getId())) {
-            return project;
+            return initializeResponseCollections(project);
         }
 
         ProjectFlag flag = new ProjectFlag();
@@ -233,7 +235,7 @@ public class ProjectService {
 
         broadcastToWard(project.getWard().getId(), "PROJECT_FLAGGED", updated);
 
-        return updated;
+        return initializeResponseCollections(updated);
     }
 
     // ── UPDATE BUDGET SPENT ──────────────────────
@@ -254,7 +256,7 @@ public class ProjectService {
         project.setBudgetSpent(amountSpent);
         MunicipalProject updated = projectRepository.save(project);
         broadcastToWard(project.getWard().getId(), "BUDGET_UPDATED", updated);
-        return updated;
+        return initializeResponseCollections(updated);
     }
 
     @Transactional
@@ -271,7 +273,7 @@ public class ProjectService {
         project.setImpactLevel(impactLevel);
         MunicipalProject updated = projectRepository.save(project);
         broadcastToWard(project.getWard().getId(), "IMPACT_UPDATED", updated);
-        return updated;
+        return initializeResponseCollections(updated);
     }
 
     public void requireWardAccess(User actor, Long wardId) {

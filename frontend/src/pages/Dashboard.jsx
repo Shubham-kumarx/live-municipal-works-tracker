@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../api/axios'
+import WardComparison from '../components/WardComparison'
 import { apiErrorMessage } from '../api/errors'
 import { COMPLAINT_ISSUE_TYPES, complaintIssueTypeLabel } from '../constants/complaintIssueTypes'
 
@@ -227,6 +228,8 @@ export default function Dashboard() {
         <Kpi value={complaintMetrics.unresolved} label="Unresolved" detail="awaiting resolution" tone="amber" />
         <Kpi value={complaintMetrics.aiAssisted} label="AI-assisted" detail="included a reviewable AI suggestion" tone="green" />
       </div>
+
+      <WardComparison />
 
       <div className="panel dashboard-filter-panel">
         <div className="panel-header">

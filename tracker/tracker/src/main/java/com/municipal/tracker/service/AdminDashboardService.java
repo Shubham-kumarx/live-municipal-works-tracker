@@ -34,7 +34,7 @@ public class AdminDashboardService {
     @Transactional(readOnly = true)
     public AdminDashboardResponse getDashboard(User actor) {
         List<MunicipalProject> projects = projectsFor(actor);
-        List<Complaint> scopedComplaints = complaintsFor(actor);
+        List<Complaint> scopedComplaints = complaintsFor(actor).stream().filter(c -> c.getDuplicateOfId() == null).toList();
         LocalDate calculationDate = LocalDate.now();
         LocalDateTime generatedAt = LocalDateTime.now();
         List<Complaint> linkedComplaints = projects.isEmpty() ? List.of()
@@ -149,7 +149,7 @@ public class AdminDashboardService {
                 delayRisk.expectedProgress(),
                 delayRisk.progressGap(),
                 delayRisk.reason(),
-                complaints.size());
+                complaints.stream().filter(c -> c.getDuplicateOfId() == null).count());
     }
 
     private boolean isHighPriority(AdminDashboardResponse.WorkDecisionRow row) {

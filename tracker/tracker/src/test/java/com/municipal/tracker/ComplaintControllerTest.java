@@ -81,7 +81,7 @@ class ComplaintControllerTest {
                 "/uploads/complaints/test.png", "Pothole", "Test Road", null, null,
                 null, null, null, null, ComplaintIssueType.POTHOLE, ComplaintSeverity.HIGH,
                 ComplaintPredictionState.MANUAL, ComplaintStatus.SUBMITTED, null,
-                LocalDateTime.now(), LocalDateTime.now());
+                LocalDateTime.now(), LocalDateTime.now(), null, null, 44L, 1, 1, null);
         when(complaintService.create(any(), any(), nullable(User.class))).thenReturn(saved);
         MockMultipartFile request = new MockMultipartFile("complaint", "", "application/json", """
                 {"description":"Pothole","locationAddress":"Test Road","finalIssueType":"POTHOLE",
@@ -155,7 +155,7 @@ class ComplaintControllerTest {
                 "/uploads/complaints/test.png", "Pothole", "Test Road", null, null,
                 null, null, null, null, ComplaintIssueType.POTHOLE, ComplaintSeverity.HIGH,
                 ComplaintPredictionState.MANUAL, ComplaintStatus.SUBMITTED, null,
-                LocalDateTime.now(), LocalDateTime.now());
+                LocalDateTime.now(), LocalDateTime.now(), null, null, 44L, 1, 1, null);
         when(complaintService.listForManager(nullable(User.class))).thenReturn(List.of(complaint));
 
         mockMvc.perform(get("/api/complaints"))
@@ -178,7 +178,7 @@ class ComplaintControllerTest {
                 "/uploads/complaints/test.png", "Pothole", "Test Road", null, null,
                 null, null, null, null, ComplaintIssueType.POTHOLE, ComplaintSeverity.HIGH,
                 ComplaintPredictionState.MANUAL, ComplaintStatus.SUBMITTED, null,
-                LocalDateTime.now(), LocalDateTime.now());
+                LocalDateTime.now(), LocalDateTime.now(), null, null, 44L, 1, 1, null);
         when(complaintService.listForCitizen(nullable(User.class))).thenReturn(List.of(complaint));
 
         mockMvc.perform(get("/api/complaints/my"))

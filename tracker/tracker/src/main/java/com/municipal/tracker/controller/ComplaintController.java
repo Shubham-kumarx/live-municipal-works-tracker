@@ -3,6 +3,11 @@ package com.municipal.tracker.controller;
 import com.municipal.tracker.dto.AIAnalysisResponse;
 import com.municipal.tracker.dto.ComplaintCreateRequest;
 import com.municipal.tracker.dto.ComplaintResponse;
+import com.municipal.tracker.dto.ComplaintUpdateResponse;
+import com.municipal.tracker.dto.ComplaintLinkEventResponse;
+import com.municipal.tracker.dto.ComplaintLinkCorrectionRequest;
+import org.springframework.web.bind.annotation.PutMapping;
+import com.municipal.tracker.model.ComplaintStatus;
 import com.municipal.tracker.dto.ComplaintLinkedProjectResponse;
 import com.municipal.tracker.dto.ProjectLinkOptionResponse;
 import com.municipal.tracker.model.User;
@@ -47,9 +52,55 @@ public class ComplaintController {
     public ResponseEntity<ComplaintResponse> create(
             @Valid @RequestPart("complaint") ComplaintCreateRequest request,
             @RequestPart("image") MultipartFile image,
+            @RequestParam(value = "wardId", required = false) Long wardId,
             @AuthenticationPrincipal User currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(complaintService.create(request, image, currentUser));
+                .body(wardId == null ? complaintService.create(request, image, currentUser)
+                        : complaintService.create(request, image, currentUser, wardId));
+    }
+
+    @PostMapping("/{complaintId}/separate")
+    @PreAuthorize("hasAnyRole('WARD_OFFICER','MUNICIPAL_ADMIN')")
+    public ResponseEntity<ComplaintResponse> separate(@PathVariable Long complaintId,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(complaintService.separateReport(complaintId, currentUser));
+    }
+
+    @GetMapping("/{complaintId}/link-history")
+    @PreAuthorize("hasAnyRole('WARD_OFFICER','MUNICIPAL_ADMIN')")
+    public ResponseEntity<List<ComplaintLinkEventResponse>> linkHistory(@PathVariable Long complaintId,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(complaintService.linkHistory(complaintId, currentUser));
+    }
+
+    @PutMapping("/{complaintId}/project/{projectId}")
+    @PreAuthorize("hasAnyRole('WARD_OFFICER','MUNICIPAL_ADMIN')")
+    public ResponseEntity<ComplaintResponse> correctProject(@PathVariable Long complaintId, @PathVariable Long projectId,
+            @Valid @org.springframework.web.bind.annotation.RequestBody ComplaintLinkCorrectionRequest request,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(complaintService.correctProject(complaintId, projectId, request.reason(), currentUser));
+    }
+
+    @GetMapping("/{complaintId}/updates")
+    public ResponseEntity<List<ComplaintUpdateResponse>> history(@PathVariable Long complaintId,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(complaintService.history(complaintId, currentUser));
+    }
+
+    @PostMapping(value = "/{complaintId}/updates", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('WARD_OFFICER','MUNICIPAL_ADMIN')")
+    public ResponseEntity<ComplaintUpdateResponse> update(@PathVariable Long complaintId,
+            @RequestParam ComplaintStatus status, @RequestParam String note,
+            @RequestParam(value = "image", required = false) MultipartFile image,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(complaintService.updateStatus(complaintId, status, note, image, currentUser));
+    }
+
+    @GetMapping("/{complaintId}/updates/{updateId}/image")
+    public ResponseEntity<byte[]> updateImage(@PathVariable Long complaintId, @PathVariable Long updateId,
+            @AuthenticationPrincipal User currentUser) {
+        ComplaintImageAccessService.AuthorizedImage image = complaintImageAccessService.loadUpdate(complaintId, updateId, currentUser);
+        return ResponseEntity.ok().contentType(image.mediaType()).body(image.bytes());
     }
 
     @GetMapping("/{complaintId}/image")

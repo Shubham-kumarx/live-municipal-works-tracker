@@ -3,13 +3,16 @@
 The application consists of a React/Vite frontend, Spring Boot API, PostgreSQL database,
 and a local FastAPI computer-vision service for optional complaint image analysis.
 
+For Windows development setup, startup commands, verification results, and the
+October 10, 2026 synchronization report, see [Local development](docs/local-development.md).
+
 ## Academic contribution
 
 The project integrates citizen issue reporting, AI-assisted image classification, human
 confirmation, complaint-to-work association, explainable weighted prioritization,
 rule-based delay risk detection, live municipal work monitoring, and an administrative
-decision-support dashboard in one system. Administrative users remain responsible for
-associations, interpretation, and action.
+decision-support dashboard in one system. Rule-based matching can group nearby reports
+and link eligible potholes to road projects; managers can inspect and correct matches.
 
 ## AI-assisted complaints
 
@@ -18,8 +21,9 @@ calls FastAPI internally at `AI_SERVICE_BASE_URL` (default `http://127.0.0.1:800
 citizen must confirm or edit every result, and manual submission remains available when
 the AI service is offline.
 
-AI output is advisory. It does not autonomously approve complaints, associate them with
-municipal work, allocate resources, or make administrative decisions.
+AI output is advisory and does not approve complaints, allocate resources, or make
+administrative decisions. Separately, deterministic rules can group reports and link
+eligible pothole complaints to nearby road work; administrators can correct those links.
 
 See `ai-service/README.md` for local AI service setup and `docs/ai-model-decision.md` for
 the model, supported taxonomy, score interpretation, sources, and limitations.

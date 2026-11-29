@@ -5,6 +5,7 @@ import com.municipal.tracker.model.Role;
 import com.municipal.tracker.model.User;
 import com.municipal.tracker.model.Ward;
 import com.municipal.tracker.repository.ComplaintRepository;
+import com.municipal.tracker.repository.ComplaintUpdateRepository;
 import com.municipal.tracker.service.ComplaintImageAccessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -27,7 +28,7 @@ class ComplaintImageAuthorizationTest {
         complaint.setImageUrl("/uploads/complaints/test.png");
         when(complaints.findById(10L)).thenReturn(Optional.of(complaint));
         ComplaintImageAccessService service = new ComplaintImageAccessService(
-                complaints, Path.of("target", "security-test-uploads").toString());
+                complaints, mock(ComplaintUpdateRepository.class), Path.of("target", "security-test-uploads").toString());
 
         assertThatThrownBy(() -> service.load(10L, user(2L, Role.CITIZEN, 4L)))
                 .isInstanceOf(AccessDeniedException.class);
@@ -42,7 +43,7 @@ class ComplaintImageAuthorizationTest {
         complaint.setImageUrl("/uploads/complaints/test.png");
         when(complaints.findById(10L)).thenReturn(Optional.of(complaint));
         ComplaintImageAccessService service = new ComplaintImageAccessService(
-                complaints, Path.of("target", "security-test-uploads").toString());
+                complaints, mock(ComplaintUpdateRepository.class), Path.of("target", "security-test-uploads").toString());
 
         assertThatThrownBy(() -> service.load(10L, user(3L, Role.WARD_OFFICER, 5L)))
                 .isInstanceOf(AccessDeniedException.class);

@@ -88,7 +88,7 @@ class AuthorizationTest {
         ProjectRepository projects = mock(ProjectRepository.class);
         ProjectService service = new ProjectService(projects, mock(WardRepository.class),
                 mock(UserRepository.class), mock(SimpMessagingTemplate.class), access,
-                mock(ProjectFlagRepository.class), mock(EntityManager.class));
+                mock(ProjectFlagRepository.class), mock(EntityManager.class), mock(com.municipal.tracker.service.ComplaintGroupingService.class));
 
         assertThatThrownBy(() -> service.flagProject(1L,
                 user(1L, Role.MUNICIPAL_ADMIN, ward(1L))))
@@ -109,7 +109,7 @@ class AuthorizationTest {
         when(flags.existsByProjectIdAndCitizenId(7L, 11L)).thenReturn(true);
         ProjectService service = new ProjectService(projects, mock(WardRepository.class),
                 mock(UserRepository.class), mock(SimpMessagingTemplate.class), access,
-                flags, entityManager);
+                flags, entityManager, mock(com.municipal.tracker.service.ComplaintGroupingService.class));
 
         assertThatCode(() -> service.flagProject(7L, citizen)).doesNotThrowAnyException();
         org.assertj.core.api.Assertions.assertThat(project.getFlagCount()).isEqualTo(3);

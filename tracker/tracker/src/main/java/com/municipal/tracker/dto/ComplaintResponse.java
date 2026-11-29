@@ -23,9 +23,16 @@ public record ComplaintResponse(
         ComplaintStatus status,
         Long municipalProjectId,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        Long wardId,
+        String wardName,
+        Long groupId,
+        long reportCount,
+        long citizenCount,
+        String linkSource
 ) {
-    public static ComplaintResponse from(Complaint complaint) {
+    public static ComplaintResponse from(Complaint complaint) { return from(complaint, 1, 1); }
+    public static ComplaintResponse from(Complaint complaint, long reportCount, long citizenCount) {
         User reporter = complaint.getReportingUser();
         MunicipalProject project = complaint.getMunicipalProject();
         return new ComplaintResponse(
@@ -35,7 +42,9 @@ public record ComplaintResponse(
                 complaint.getAiConfidenceLevel(), complaint.getAiSuggestedSeverity(),
                 complaint.getFinalIssueType(), complaint.getFinalSeverity(), complaint.getPredictionState(),
                 complaint.getStatus(), project == null ? null : project.getId(), complaint.getCreatedAt(),
-                complaint.getUpdatedAt());
+                complaint.getUpdatedAt(), complaint.effectiveWard() == null ? null : complaint.effectiveWard().getId(),
+                complaint.effectiveWard() == null ? null : complaint.effectiveWard().getWardName(),
+                complaint.getDuplicateOfId() == null ? complaint.getId() : complaint.getDuplicateOfId(), reportCount, citizenCount, complaint.getLinkSource());
     }
 
     private static String imageUrl(Complaint complaint) {

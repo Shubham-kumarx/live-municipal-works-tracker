@@ -6,13 +6,13 @@
 
 ## Contribution Statement
 
-The project contribution is the integration of citizen issue reporting, image-based AI assistance, human confirmation, complaint-to-work association, explainable weighted priority scoring, rule-based delay risk detection, live project monitoring, and an administrative dashboard backed by real application data. These components form a unified decision-support workflow while preserving human responsibility for classification, associations, interpretation, and municipal action.
+The project contribution is the integration of citizen issue reporting, image-based AI assistance, human confirmation, complaint-to-work association, explainable weighted priority scoring, rule-based delay risk detection, live project monitoring, and an administrative dashboard backed by real application data. These components form a unified decision-support workflow. Deterministic proximity rules automatically group matching reports and link eligible pothole complaints to nearby road work; managers can inspect and correct those associations. People remain responsible for classification, interpretation, and municipal action.
 
 ## AI-Assisted Classification
 
-The image-analysis feature provides an AI-assisted issue candidate, relative prompt score, and suggested severity. It does not make a final municipal decision. The citizen must confirm, edit, reject, or replace the suggestion before submitting a complaint, and manual classification remains available when the AI service is unavailable.
+The image-analysis feature provides an AI-assisted issue candidate, relative classifier score, and suggested severity. It does not make a final municipal decision. The citizen must confirm, edit, reject, or replace the suggestion before submitting a complaint, and manual classification remains available when the AI service is unavailable.
 
-The final complaint classification is stored separately from the AI output. Administrative actions, complaint-to-work links, priority interpretation, and project decisions remain human-controlled.
+The final complaint classification is stored separately from the AI output. Complaint-to-work links can be made automatically by separate proximity rules, and managers can review and correct them. Administrative actions, priority interpretation, and project decisions remain human-controlled.
 
 ## Explainable Weighted Priority Scoring
 

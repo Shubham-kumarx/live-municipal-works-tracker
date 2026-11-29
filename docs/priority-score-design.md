@@ -9,12 +9,12 @@ This repository uses explainable weighted priority scoring to help users compare
 | Factor | Repository source | Availability |
 | --- | --- | --- |
 | Severity | Highest `Complaint.finalSeverity` among complaints linked to the project | Available only when a linked complaint has final severity |
-| Complaint volume | Count of complaints whose `municipalProject` references the project | Available; zero when no complaint is linked |
+| Complaint volume | Count of distinct issue groups linked to the project | Available; zero when no complaint is linked |
 | Impact | Explicit nullable `MunicipalProject.impactLevel` | Unavailable until an authorized user records it |
 | Deadline risk | Project status and `expectedEndDate` | Unavailable when the expected end date is missing |
 | Progress gap | Expected progress from project dates compared with `progressPercentage` | Unavailable when expected progress cannot be calculated |
 
-Complaint links are never inferred from text, coordinates, issue type, or ward. The score uses only complaint relationships already persisted in the database. The current complaint workflow does not create project links, so complaint-derived factors remain empty until a later authorized workflow records those relationships.
+The score uses complaint-to-project links persisted in the database. Eligible pothole complaints can be linked automatically using deterministic ward, project-type, status, and distance rules; managers can correct associations. Grouped submissions count as one issue for complaint volume, while the highest severity among linked reports contributes to severity.
 
 Budget, flag count, project type, and location are not used as impact proxies. The repository has no population, traffic, beneficiary, or service-coverage data from which impact could be calculated defensibly.
 
@@ -30,7 +30,7 @@ Budget, flag count, project type, and location are not used as impact proxies. T
 
 Every normalized factor is bounded from 0 to 100. Its weighted contribution is `normalized score × weight`. Contributions are summed and the total is clamped from 0 to 100.
 
-When a factor is unavailable, its contribution is zero and the API identifies it as unavailable with a reason. Its weight is not redistributed, so results calculated with different levels of data completeness remain comparable.
+When a factor is unavailable, its contribution is zero and the API identifies it as unavailable with a reason. Its weight is not redistributed. Scores with different levels of data completeness should be interpreted cautiously.
 
 ## Configurable Rules
 

@@ -1,7 +1,21 @@
 # Complaint to Municipal Work Linking
 
-Each complaint may be linked to zero or one municipal project. A municipal project may have any number of linked complaints. This matches the existing nullable `complaints.municipal_project_id` foreign key and does not require a many-to-many join table.
+Each issue group can be linked to one municipal project. Each citizen submission is
+retained, with a shared work link and status for the group. The report count represents
+submissions; the distinct-citizen count represents accounts, not verified individuals.
 
-Associations are created and removed only by municipal administrators or authorized ward officers. Citizens cannot attach complaints to projects. The system never infers a link from coordinates, text, issue type, severity, or AI output.
+New reports can be grouped automatically when an open primary report has the same ward
+and issue type, is within 30 metres, and was created in the preceding 30 days. These
+rules are not proof that two reports describe the same problem. Managers can inspect
+and separate incorrectly grouped submissions. Past records are not automatically merged.
 
-Linking an already linked complaint returns a conflict, including when the requested project is the current project. Reassignment therefore requires an explicit unlink followed by a new link. Unlinking an already unlinked complaint also returns a conflict. Neither operation deletes a complaint or project.
+Pothole reports with coordinates can be linked automatically to the nearest sanctioned,
+in-progress, or delayed road-repair project within 1 km in the same ward. Eligible new
+projects can also be linked to existing unlinked open issues. Other issue types are not
+automatically linked. A manager can link, unlink when permitted, or correct a link.
+Corrections require a reason; actions recorded after the audit feature was introduced
+appear in the manager-only work-link history. An explicitly unlinked issue is not
+re-linked automatically. Neither grouping nor linking deletes the original reports.
+
+These are deterministic rules, not a trained duplicate-detection model or a guarantee
+of a correct association. Managers should verify locations and correct mistakes.

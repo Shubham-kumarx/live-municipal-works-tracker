@@ -4,6 +4,7 @@ import com.municipal.tracker.model.*;
 import com.municipal.tracker.repository.*;
 import com.municipal.tracker.service.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
@@ -16,8 +17,11 @@ class ComplaintLinkingAuthorizationTest {
     private final ProjectRepository projects = mock(ProjectRepository.class);
     private final ProjectAccessService access = new ProjectAccessService();
     private final ComplaintService service = new ComplaintService(
-            complaints, mock(ComplaintImageService.class), projects, access);
+            complaints, mock(ComplaintImageService.class), projects, access, mock(ComplaintUpdateRepository.class), mock(WardRepository.class), mock(ComplaintGroupingService.class), mock(com.municipal.tracker.service.ComplaintLinkAuditService.class));
 
+    @BeforeEach void lockFindsSameComplaint() {
+        when(complaints.findLockedById(anyLong())).thenAnswer(inv -> complaints.findById(inv.getArgument(0)));
+    }
     @Test
     void citizenCannotManageAssociation() {
         Ward ward = ward(1L);

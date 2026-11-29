@@ -13,7 +13,7 @@ function requiredEnvironment(name) {
 
 async function login(page, email, password) {
   await page.goto('/login')
-  await page.getByPlaceholder('officer@ndmc.gov.in').fill(email)
+  await page.locator('input[type="email"]').fill(email)
   await page.getByPlaceholder('Enter your password').fill(password)
   const loginResponse = page.waitForResponse(response => response.url().endsWith('/api/auth/login'))
   await page.getByRole('button', { name: 'Sign in' }).click()

@@ -176,6 +176,15 @@ public class ProjectController {
         return ResponseEntity.ok(ProjectPriorityResponse.from(calculation));
     }
 
+    @GetMapping("/{id}/priority/simulate")
+    @PreAuthorize("hasAnyRole('WARD_OFFICER','MUNICIPAL_ADMIN')")
+    public ResponseEntity<ProjectPriorityResponse> simulatePriority(@PathVariable Long id,
+            @RequestParam int complaintCount, @RequestParam int progressPercentage,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(ProjectPriorityResponse.from(priorityCalculationService.simulateForActor(
+                id, currentUser, complaintCount, progressPercentage)));
+    }
+
     @GetMapping("/{id}/delay-risk")
     @PreAuthorize("hasAnyRole('CITIZEN','FIELD_WORKER','WARD_OFFICER','MUNICIPAL_ADMIN','AUDITOR')")
     public ResponseEntity<ProjectDelayRiskResponse> getDelayRisk(

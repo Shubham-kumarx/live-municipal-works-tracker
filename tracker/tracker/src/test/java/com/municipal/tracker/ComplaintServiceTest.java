@@ -4,9 +4,13 @@ import com.municipal.tracker.dto.ComplaintCreateRequest;
 import com.municipal.tracker.dto.ComplaintResponse;
 import com.municipal.tracker.model.*;
 import com.municipal.tracker.repository.ComplaintRepository;
+import com.municipal.tracker.repository.ComplaintUpdateRepository;
 import com.municipal.tracker.repository.ProjectRepository;
+import com.municipal.tracker.repository.WardRepository;
 import com.municipal.tracker.service.ComplaintImageService;
 import com.municipal.tracker.service.ComplaintService;
+import com.municipal.tracker.service.ComplaintGroupingService;
+import org.junit.jupiter.api.BeforeEach;
 import com.municipal.tracker.service.ProjectAccessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -25,14 +29,17 @@ class ComplaintServiceTest {
     private final ComplaintImageService images = mock(ComplaintImageService.class);
     private final ProjectRepository projects = mock(ProjectRepository.class);
     private final ProjectAccessService access = mock(ProjectAccessService.class);
-    private final ComplaintService service = new ComplaintService(repository, images, projects, access);
+    private final ComplaintService service = new ComplaintService(repository, images, projects, access, mock(ComplaintUpdateRepository.class), mock(WardRepository.class), mock(ComplaintGroupingService.class), mock(com.municipal.tracker.service.ComplaintLinkAuditService.class));
 
+    @BeforeEach void lockFindsSameComplaint() {
+        when(repository.findLockedById(anyLong())).thenAnswer(inv -> repository.findById(inv.getArgument(0)));
+    }
     @Test
     void createsManualComplaintWithoutAiMetadata() {
         User citizen = citizen();
         when(images.store(any())).thenReturn(new ComplaintImageService.StoredComplaintImage(
                 Path.of("uploads/complaints/test.png"), "/uploads/complaints/test.png"));
-        when(repository.save(any())).thenAnswer(invocation -> {
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> {
             Complaint complaint = invocation.getArgument(0); complaint.setId(12L); return complaint;
         });
         ComplaintCreateRequest request = new ComplaintCreateRequest("Blocked drain", "Test Road",
@@ -115,7 +122,7 @@ class ComplaintServiceTest {
         Complaint complaint = new Complaint();
         complaint.setId(10L); complaint.setReportingUser(citizen());
         MunicipalProject project = new MunicipalProject();
-        project.setId(20L);
+        project.setId(20L); project.setWard(complaint.effectiveWard());
         when(repository.findById(10L)).thenReturn(java.util.Optional.of(complaint));
         when(projects.findById(20L)).thenReturn(java.util.Optional.of(project));
         when(repository.save(complaint)).thenReturn(complaint);
@@ -131,7 +138,7 @@ class ComplaintServiceTest {
     void unlinksComplaintWithoutDeletingEitherRecord() {
         Complaint complaint = new Complaint();
         complaint.setId(11L); complaint.setReportingUser(citizen());
-        MunicipalProject project = new MunicipalProject(); project.setId(21L);
+        MunicipalProject project = new MunicipalProject(); project.setId(21L); project.setWard(complaint.effectiveWard());
         complaint.setMunicipalProject(project);
         when(repository.findById(11L)).thenReturn(java.util.Optional.of(complaint));
         when(repository.save(complaint)).thenReturn(complaint);
@@ -148,7 +155,7 @@ class ComplaintServiceTest {
     @Test
     void rejectsDuplicateLink() {
         Complaint complaint = new Complaint(); complaint.setId(12L); complaint.setReportingUser(citizen());
-        MunicipalProject project = new MunicipalProject(); project.setId(22L);
+        MunicipalProject project = new MunicipalProject(); project.setId(22L); project.setWard(complaint.effectiveWard());
         complaint.setMunicipalProject(project);
         when(repository.findById(12L)).thenReturn(java.util.Optional.of(complaint));
         when(projects.findById(22L)).thenReturn(java.util.Optional.of(project));
@@ -186,6 +193,7 @@ class ComplaintServiceTest {
 
     private User citizen() {
         User user = new User(); user.setId(5L); user.setFullName("Citizen"); user.setRole(Role.CITIZEN);
+        Ward ward = new Ward(); ward.setId(1L); user.setWard(ward);
         return user;
     }
 }

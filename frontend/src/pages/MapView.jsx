@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FieldUpdateForm from '../components/FieldUpdateForm'
+import PriorityScenario from '../components/PriorityScenario'
 import api from '../api/axios'
 import { apiErrorMessage } from '../api/errors'
 import { getSession } from '../auth/session'
-import { WS_URL } from '../config/backend'
+import { API_BASE_URL, WS_URL } from '../config/backend'
 import { complaintIssueTypeLabel } from '../constants/complaintIssueTypes'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -69,7 +70,7 @@ function factorLabel(value) {
   return value?.replaceAll('_', ' ').toLowerCase().replace(/^./, character => character.toUpperCase())
 }
 
-function ProtectedComplaintImage({ url }) {
+function ProtectedComplaintImage({ url, full = false }) {
   const [src, setSrc] = useState(null)
   useEffect(() => {
     if (!url) return undefined
@@ -86,7 +87,7 @@ function ProtectedComplaintImage({ url }) {
     }
   }, [url])
   return src ? <img src={src} alt="Municipal complaint" style={{
-    width: 48, height: 48, objectFit: 'cover', borderRadius: 'var(--r-sm)'
+    width: full ? '100%' : 48, height: full ? 'auto' : 48, maxHeight: full ? 320 : 48, objectFit: 'contain', borderRadius: 'var(--r-sm)'
   }} /> : null
 }
 
@@ -99,13 +100,21 @@ export default function MapView() {
   const mapRef      = useRef(null)
   const mapInstance = useRef(null)
   const markersRef  = useRef([])
+  const complaintMarkersRef = useRef([])
+  const complaintFocusedRef = useRef(false)
   const stompRef    = useRef(null)
   const fetchSequence = useRef(0)
   const centeredWardRef = useRef(null)
   const routeProjectHandledRef = useRef(false)
 
   const [projects, setProjects]   = useState([])
+  const [mapComplaints, setMapComplaints] = useState([])
+  const [mapComplaintError, setMapComplaintError] = useState('')
+  const [tileError, setTileError] = useState(false)
+  const [complaintStatusFilter, setComplaintStatusFilter] = useState('all')
+  const [complaintTypeFilter, setComplaintTypeFilter] = useState('all')
   const [selectedId, setSelectedId] = useState(null)
+  const [selectedComplaintId, setSelectedComplaintId] = useState(null)
   const [filter, setFilter]       = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
   const [loading, setLoading]     = useState(true)
@@ -131,12 +140,23 @@ export default function MapView() {
   // Get wardId from logged-in user
   const user   = getSession()?.user || {}
   const wardId = Number.isInteger(user.wardId) && user.wardId > 0 ? user.wardId : null
+  const routeComplaintId = Number(new URLSearchParams(window.location.search).get('complaintId'))
   const routeProjectId = Number(new URLSearchParams(window.location.search).get('projectId'))
   const routeWardId = Number(new URLSearchParams(window.location.search).get('wardId'))
-  const mapWardId = wardId || (user.role === 'MUNICIPAL_ADMIN' && Number.isInteger(routeWardId) && routeWardId > 0
-    ? routeWardId : null)
+  const mapWardId = user.role === 'MUNICIPAL_ADMIN' && Number.isInteger(routeWardId) && routeWardId > 0
+    ? routeWardId : wardId
   const canUpdateStatus = ['FIELD_WORKER', 'WARD_OFFICER', 'MUNICIPAL_ADMIN'].includes(user.role)
   const selected = projects.find(project => project.id === selectedId) || null
+  const selectedComplaint = mapComplaints.find(complaint => complaint.id === selectedComplaintId) || null
+  const displayedComplaints = useMemo(() => {
+    if (user.role !== 'CITIZEN') return mapComplaints.filter(c => !c.groupId || c.groupId === c.id)
+    const groups = new Map()
+    for (const complaint of mapComplaints) {
+      const groupId = complaint.groupId || complaint.id
+      if (!groups.has(groupId) || complaint.id === routeComplaintId) groups.set(groupId, complaint)
+    }
+    return [...groups.values()]
+  }, [mapComplaints, user.role, routeComplaintId])
 
   const loadProjects = useCallback(async (showLoading = false) => {
     if (!mapWardId) {
@@ -162,6 +182,17 @@ export default function MapView() {
       throw err
     }
   }, [mapWardId])
+
+  // Use the existing complaint permissions for each role.
+  useEffect(() => {
+    if (!['CITIZEN', 'MUNICIPAL_ADMIN', 'WARD_OFFICER'].includes(user.role)) return undefined
+    let cancelled = false
+    const endpoint = user.role === 'CITIZEN' ? '/api/complaints/my' : '/api/complaints'
+    api.get(endpoint).then(({ data }) => {
+      if (!cancelled) { setMapComplaints(Array.isArray(data) ? data : []); setMapComplaintError('') }
+    }).catch(() => { if (!cancelled) setMapComplaintError('Complaints could not be loaded on the map.') })
+    return () => { cancelled = true }
+  }, [user.role])
 
   // ── Fetch projects from backend ──────────
   useEffect(() => {
@@ -279,6 +310,20 @@ export default function MapView() {
     }
   }, [mapWardId, loadProjects])
 
+  // When location permission is already granted, show the citizen's current area instead of the sample ward.
+  useEffect(() => {
+    if (user.role !== 'CITIZEN' || routeProjectId || routeComplaintId || !navigator.permissions || !navigator.geolocation) return undefined
+    let cancelled = false
+    navigator.permissions.query({ name: 'geolocation' }).then(permission => {
+      if (!cancelled && permission.state === 'granted') navigator.geolocation.getCurrentPosition(position => {
+        if (cancelled || !mapInstance.current) return
+        complaintFocusedRef.current = true
+        mapInstance.current.setView([position.coords.latitude, position.coords.longitude], 15)
+      }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [user.role, routeProjectId, routeComplaintId])
+
   // ── Init Leaflet map ─────────────────────
   useEffect(() => {
     if (mapInstance.current) return
@@ -292,7 +337,7 @@ export default function MapView() {
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '© OpenStreetMap contributors',
       maxZoom: 19,
-    }).addTo(map)
+    }).on('tileerror', () => setTileError(true)).addTo(map)
 
     mapInstance.current = map
     return () => {
@@ -303,7 +348,7 @@ export default function MapView() {
   }, [])
 
   useEffect(() => {
-    if (!mapWardId || !mapInstance.current || centeredWardRef.current === mapWardId) return
+    if (!mapWardId || !mapInstance.current || complaintFocusedRef.current || centeredWardRef.current === mapWardId) return
     const project = projects.find(item => Number.isFinite(item.latitude) && Number.isFinite(item.longitude))
     if (project) {
       mapInstance.current.setView([project.latitude, project.longitude], 14)
@@ -312,7 +357,7 @@ export default function MapView() {
     }
     let cancelled = false
     api.get(`/api/wards/${mapWardId}`).then(({ data }) => {
-      if (!cancelled && Number.isFinite(data.centerLatitude) && Number.isFinite(data.centerLongitude)) {
+      if (!cancelled && !complaintFocusedRef.current && Number.isFinite(data.centerLatitude) && Number.isFinite(data.centerLongitude)) {
         mapInstance.current?.setView([data.centerLatitude, data.centerLongitude], 14)
         centeredWardRef.current = mapWardId
       }
@@ -364,11 +409,46 @@ export default function MapView() {
 
       const marker = L.marker([project.latitude, project.longitude], { icon })
         .addTo(mapInstance.current)
-        .on('click', () => setSelectedId(project.id))
+        .on('click', () => { setSelectedComplaintId(null); setSelectedId(project.id) })
 
       markersRef.current.push(marker)
     })
   }, [projects, filter, typeFilter])
+
+  // Text nodes keep submitted descriptions out of HTML interpretation.
+  useEffect(() => {
+    if (!mapInstance.current) return
+    complaintMarkersRef.current.forEach(marker => marker.remove())
+    complaintMarkersRef.current = []
+    displayedComplaints.filter(complaint => (complaintStatusFilter === 'all' || complaint.status === complaintStatusFilter) && (complaintTypeFilter === 'all' || complaint.finalIssueType === complaintTypeFilter)).forEach(complaint => {
+      if (!Number.isFinite(complaint.latitude) || !Number.isFinite(complaint.longitude)) return
+      const popup = document.createElement('div')
+      const title = document.createElement('strong')
+      title.textContent = `Complaint #${complaint.id} · ${complaintIssueTypeLabel(complaint.finalIssueType)} · ${complaint.reportCount || 1} report(s)`
+      const address = document.createElement('div')
+      address.textContent = complaint.locationAddress || ''
+      const description = document.createElement('div')
+      description.textContent = complaint.description || ''
+      popup.append(title, address, description)
+      const marker = L.circleMarker([complaint.latitude, complaint.longitude], {
+        radius: 9, color: '#fff', weight: 2, fillColor: '#b45309', fillOpacity: 1,
+      }).addTo(mapInstance.current).bindPopup(popup)
+        .on('click', () => { setSelectedId(null); setSelectedComplaintId(complaint.id) })
+      marker.getElement()?.setAttribute('aria-label', `Complaint #${complaint.id}`)
+      complaintMarkersRef.current.push(marker)
+      if (complaint.id === routeComplaintId && !complaintFocusedRef.current) {
+        complaintFocusedRef.current = true
+        setSelectedId(null)
+        setSelectedComplaintId(complaint.id)
+        mapInstance.current.setView([complaint.latitude, complaint.longitude], 16)
+        marker.openPopup()
+      }
+    })
+    return () => {
+      complaintMarkersRef.current.forEach(marker => marker.remove())
+      complaintMarkersRef.current = []
+    }
+  }, [displayedComplaints, routeComplaintId, complaintStatusFilter, complaintTypeFilter])
 
   const filteredProjects = projects.filter(p => {
     const matchStatus = filter === 'all' || p.status === filter
@@ -391,7 +471,7 @@ export default function MapView() {
         borderBottom: '1px solid var(--border)',
         padding: '8px 16px',
         display: 'flex', alignItems: 'center',
-        gap: 10, flexShrink: 0
+        gap: 10, flexShrink: 0, flexWrap: 'wrap'
       }}>
         <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginRight: 4 }}>
           Live Map
@@ -447,6 +527,18 @@ export default function MapView() {
             </span>
         }
 
+        {['CITIZEN', 'MUNICIPAL_ADMIN', 'WARD_OFFICER'].includes(user.role) && <span className="t-caption">{mapComplaintError || `● ${displayedComplaints.filter(item => Number.isFinite(item.latitude) && Number.isFinite(item.longitude)).length} issue locations`}</span>}
+
+        {['CITIZEN', 'MUNICIPAL_ADMIN', 'WARD_OFFICER'].includes(user.role) && <>
+          <select aria-label="Filter complaint status" className="input input-sm" value={complaintStatusFilter} onChange={event => setComplaintStatusFilter(event.target.value)}>
+            <option value="all">All complaint statuses</option>
+            {['SUBMITTED', 'UNDER_REVIEW', 'WORK_ASSIGNED', 'RESOLVED'].map(status => <option key={status} value={status}>{factorLabel(status)}</option>)}
+          </select>
+          <select aria-label="Filter complaint type" className="input input-sm" value={complaintTypeFilter} onChange={event => setComplaintTypeFilter(event.target.value)}>
+            <option value="all">All complaint types</option>
+            {[...new Set(mapComplaints.map(item => item.finalIssueType).filter(Boolean))].map(type => <option key={type} value={type}>{complaintIssueTypeLabel(type)}</option>)}
+          </select>
+        </>}
         {/* WS status */}
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
           <div style={{
@@ -482,6 +574,8 @@ export default function MapView() {
         {/* Map */}
         <div ref={mapRef} style={{ flex: 1 }} />
 
+        {tileError && <div role="status" style={{ position: 'absolute', top: 12, left: 50, zIndex: 1000, background: 'white', padding: 8 }}>Map background unavailable. Complaint and project markers can still be shown.</div>}
+
         {/* Legend */}
         <div style={{
           position: 'absolute', bottom: 40, left: 16, zIndex: 1000,
@@ -496,6 +590,8 @@ export default function MapView() {
           }}>
             Status
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: '#b45309', border: '1px solid white' }} /><span style={{ fontSize: 11, color: '#fff' }}>Complaint</span></div>
+          <div style={{ fontSize: 10, color: '#9AA0AB', marginBottom: 4 }}>Project pins</div>
           {Object.entries(STATUS_COLOR).map(([s, color]) => (
             <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
               <div style={{ width: 8, height: 8, borderRadius: '50%', background: color }} />
@@ -524,7 +620,7 @@ export default function MapView() {
               onClick={() => loadProjects(true).catch(() => {})}>Retry</button>
           </div>
         )}
-        {!loading && !loadError && mapWardId && projects.length === 0 && (
+        {!loading && !loadError && mapWardId && projects.length === 0 && mapComplaints.length === 0 && (
           <div style={{
             position: 'absolute', top: '50%', left: '50%',
             transform: 'translate(-50%,-50%)', zIndex: 500,
@@ -546,6 +642,20 @@ export default function MapView() {
             <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 4 }}>No projects match these filters</div>
             <button className="btn btn-sm" onClick={() => { setFilter('all'); setTypeFilter('all') }}>Clear filters</button>
           </div>
+        )}
+
+        {selectedComplaint && (
+          <section className="map-detail-panel" aria-label="Complaint details" style={{ width: 320, flexShrink: 0, background: 'var(--bg-surface)', borderLeft: '1px solid var(--border)', padding: 16, overflow: 'auto', zIndex: 100 }}>
+            <button className="btn btn-sm" style={{ float: 'right' }} onClick={() => setSelectedComplaintId(null)} aria-label="Close complaint details">✕</button>
+            <h2>Complaint #{selectedComplaint.id}</h2>
+            <p><strong>{complaintIssueTypeLabel(selectedComplaint.finalIssueType)}</strong> · {selectedComplaint.reportCount || 1} report(s) from {selectedComplaint.citizenCount ?? 1} citizen account(s)</p>
+            <p>{selectedComplaint.description}</p>
+            <p><strong>Location:</strong> {selectedComplaint.locationAddress}</p>
+            <p><strong>Severity:</strong> {factorLabel(selectedComplaint.finalSeverity)}</p>
+            <p><strong>Status:</strong> {factorLabel(selectedComplaint.status)}</p>
+            {selectedComplaint.createdAt && <p><strong>Reported:</strong> {new Date(selectedComplaint.createdAt).toLocaleString('en-IN')}</p>}
+            {selectedComplaint.imageUrl ? <ProtectedComplaintImage url={selectedComplaint.imageUrl} full /> : <p className="t-caption">No complaint photo available.</p>}
+          </section>
         )}
 
         {/* Detail panel */}
@@ -665,6 +775,8 @@ export default function MapView() {
                   </>
                 )}
               </div>
+
+              {priority && ['WARD_OFFICER', 'MUNICIPAL_ADMIN'].includes(user.role) && <PriorityScenario key={selected.id} project={selected} priority={priority} />}
 
               {/* Rule-based delay risk */}
               <div style={{
@@ -786,6 +898,14 @@ export default function MapView() {
                     <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{value}</span>
                   </div>
                 ))}
+              </div>
+
+              {/* Project photo evidence */}
+              <div>
+                <div className="t-label" style={{ marginBottom: 6 }}>Project photos</div>
+                {selected.photoUrls?.length > 0 ? selected.photoUrls.filter(url => url.startsWith('/uploads/')).map((url, index) => (
+                  <img key={url} src={`${API_BASE_URL}${url}`} alt={`Project photo ${index + 1}`} style={{ width: '100%', maxHeight: 300, objectFit: 'contain', marginBottom: 8 }} />
+                )) : <div className="t-caption">No project photos available.</div>}
               </div>
 
               {/* Description */}

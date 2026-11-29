@@ -6,10 +6,12 @@ call this service directly.
 
 ## Local setup
 
-From `ai-service/`:
+Use Python 3.12 or newer supported by the pinned packages. The pinned NumPy
+2.5.3 does not install on Python 3.11. On this Windows setup, use the installed
+Python 3.12 explicitly. From `ai-service/`:
 
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
@@ -32,7 +34,7 @@ To populate an empty cache reproducibly, install the pinned requirements and run
 inference while network access is available:
 
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```

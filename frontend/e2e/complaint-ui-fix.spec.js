@@ -31,6 +31,53 @@ async function mockSession(page, user = citizen) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: user }))
 }
 
+test('citizen opening complaints immediately after sign-in uses the citizen page', async ({ page }) => {
+  const complaintRequests = []
+  let signedIn = false
+  // Keep this login/navigation regression independent of the local database.
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/auth/session') {
+      return route.fulfill(signedIn
+        ? { json: citizen }
+        : { status: 401, json: { message: 'Unauthorized' } })
+    }
+    if (path === '/api/auth/csrf') {
+      return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', token: 'test-csrf' } })
+    }
+    if (path === '/api/auth/login') {
+      signedIn = true
+      return route.fulfill({ json: citizen })
+    }
+    if (path.startsWith('/api/complaints')) {
+      complaintRequests.push(path)
+      return route.fulfill(path === '/api/complaints/my'
+        ? { json: [ownComplaint] }
+        : { status: 403, json: { message: 'Access denied' } })
+    }
+    return route.fulfill({ json: [] })
+  })
+
+  await page.goto('/login')
+  await page.locator('input[type="email"]').fill(citizen.email)
+  await page.locator('input[type="password"]').fill('test-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(/\/map$/)
+  // Use SPA navigation: a full page reload previously hid the stale-role bug.
+  await page.getByRole('link', { name: 'My Complaints', exact: true }).click()
+
+  await expect(page.getByRole('heading', { name: 'My Complaints' })).toBeVisible()
+  await expect(page.getByRole('table').getByText(ownComplaint.description)).toBeVisible()
+  expect(complaintRequests).toContain('/api/complaints/my')
+  expect(complaintRequests).not.toContain('/api/complaints')
+  expect(complaintRequests).not.toContain('/api/complaints/linkable-projects')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'My Complaints' })).toBeVisible()
+  await expect(page.getByRole('table').getByText(ownComplaint.description)).toBeVisible()
+})
+
 test('mobile menu button opens and closes the sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 })
   await mockSession(page)

@@ -51,16 +51,32 @@ public class PriorityCalculationService {
     public Calculation calculate(MunicipalProject project, List<Complaint> complaints,
                                  LocalDate calculationDate, LocalDateTime calculatedAt) {
 
+        return calculateScenario(project, complaints, calculationDate, calculatedAt, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Calculation simulateForActor(Long projectId, User actor, int complaintCount, int progressPercentage) {
+        if (complaintCount < 0 || complaintCount > 10000 || progressPercentage < 0 || progressPercentage > 100)
+            throw new IllegalArgumentException("Complaint count must be 0–10000 and progress must be 0–100");
+        MunicipalProject project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found: " + projectId));
+        projectAccessService.requireProjectWardAccess(actor, project);
+        List<Complaint> complaints = complaintRepository.findByMunicipalProjectId(projectId);
+        return calculateScenario(project, complaints, LocalDate.now(), LocalDateTime.now(), complaintCount, progressPercentage);
+    }
+
+    private Calculation calculateScenario(MunicipalProject project, List<Complaint> complaints,
+            LocalDate calculationDate, LocalDateTime calculatedAt, Integer complaintCount, Integer progress) {
         PriorityFactorCalculator.FactorResult severity = factorCalculator.severity(
                 complaints.stream().map(Complaint::getFinalSeverity).toList());
-        PriorityFactorCalculator.FactorResult volume = factorCalculator.complaintVolume(complaints.size());
+        PriorityFactorCalculator.FactorResult volume = factorCalculator.complaintVolume(complaintCount == null ? complaints.stream().filter(c -> c.getDuplicateOfId() == null).count() : complaintCount);
         PriorityFactorCalculator.FactorResult impact = factorCalculator.impact(project.getImpactLevel());
         PriorityFactorCalculator.FactorResult deadline = factorCalculator.deadlineRisk(
                 project.getStatus(), project.getExpectedEndDate(), calculationDate);
         PriorityFactorCalculator.FactorResult expected = factorCalculator.expectedProgress(
                 project.getStatus(), project.getStartDate(), project.getExpectedEndDate(), calculationDate);
         PriorityFactorCalculator.FactorResult progressGap = factorCalculator.progressGap(
-                expected, project.getProgressPercentage());
+                expected, progress == null ? project.getProgressPercentage() : progress);
 
         List<FactorContribution> factors = List.of(
                 contribution("SEVERITY", severity, properties.getSeverityWeight()),
